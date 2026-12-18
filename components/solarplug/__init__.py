@@ -91,6 +91,12 @@ SENSOR_FIELDS = {
     "total_power_generation": ("HGEN", "total_power_generation_kwh", UNIT_KILOWATT_HOURS, DEVICE_CLASS_ENERGY, STATE_CLASS_TOTAL_INCREASING, 3, None),
     "bms_soc": ("HBMS1", "bms_soc_percent", UNIT_PERCENT, DEVICE_CLASS_BATTERY, STATE_CLASS_MEASUREMENT, 0, ENTITY_CATEGORY_DIAGNOSTIC),
     "hpvb_pv_power": ("HPVB", "pv_power_w", UNIT_WATT, DEVICE_CLASS_POWER, STATE_CLASS_MEASUREMENT, 0, ENTITY_CATEGORY_DIAGNOSTIC),
+    # Manual programs 39-41, read from HEEP1[11..13]. Confirmed on the GR3024EMH by changing
+    # program 41 on the LCD (HEEP1[13] 035 -> 040). They apply when program 37 (BMS) is on.
+    # Read-only: no setter command is known for this firmware yet.
+    "bms_soc_turn_to_ac": ("HEEP1", "bms_soc_turn_to_ac_percent", UNIT_PERCENT, DEVICE_CLASS_BATTERY, STATE_CLASS_MEASUREMENT, 0, ENTITY_CATEGORY_DIAGNOSTIC),
+    "bms_soc_turn_to_dc": ("HEEP1", "bms_soc_turn_to_dc_percent", UNIT_PERCENT, DEVICE_CLASS_BATTERY, STATE_CLASS_MEASUREMENT, 0, ENTITY_CATEGORY_DIAGNOSTIC),
+    "bms_restart_soc": ("HEEP1", "bms_restart_soc_percent", UNIT_PERCENT, DEVICE_CLASS_BATTERY, STATE_CLASS_MEASUREMENT, 0, ENTITY_CATEGORY_DIAGNOSTIC),
 }
 
 TEXT_SENSOR_FIELDS = {
@@ -124,24 +130,53 @@ WRITE_SWITCHES = {
     "input_source_detection_prompt_sound": "input_source_detection_prompt_sound",
     "battery_equalization_mode_enable": "battery_equalization_mode_enable",
     "bms_function_enable": "bms_function_enable",
+    # Manual programs 08, 23 and 25: frames match the ones the Solar of Things cloud generates
+    # for protocol MH2081759. 36 (PBEQA) is not in the cloud protocol and stays unsafe.
+    "eco_mode": "eco_mode",
+    "overload_bypass": "overload_bypass",
+    "fault_code_record": "fault_code_record",
+    "battery_equalization_activate_now": "battery_equalization_activate_now",
 }
 
+UNSAFE_WRITE_SWITCHES = {
+    "battery_equalization_activate_now",
+}
+
+# Ranges follow the GR3024EMH (24 V) manual. Program numbers in comments.
 WRITE_NUMBERS = {
+    # 31: 24.0-30.0 V, 0.1 V step
     "battery_equalization_voltage": ("battery_equalization_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 24.0, 30.0, 0.1),
+    # 35: 0-90 days
     "battery_equalization_interval": ("battery_equalization_interval", "day", None, 0.0, 90.0, 1.0),
+    # 34: 5-900 min, 5 min step
     "battery_equalization_timeout": ("battery_equalization_timeout", "min", None, 5.0, 900.0, 5.0),
+    # 33: 5-900 min, 5 min step
     "battery_equalization_time": ("battery_equalization_time", "min", None, 5.0, 900.0, 5.0),
+    # 29: 20.0-26.0 V, 0.1 V step
     "battery_cut_off_voltage": ("battery_cut_off_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 20.0, 26.0, 0.1),
-    "battery_bulk_voltage": ("battery_bulk_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 24.0, 30, 0.1),
+    # 26: 24.0-30.0 V, 0.1 V step
+    "battery_bulk_voltage": ("battery_bulk_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 24.0, 30.0, 0.1),
+    # 12: 22.0-25.5 V, 0.5 V step
     "battery_recharge_voltage": ("battery_recharge_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 22.0, 25.5, 0.5),
-    "battery_redischarge_voltage": ("battery_redischarge_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 24.0, 29.0, 0.5),
-    "battery_float_voltage": ("battery_float_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 24.0, 29.0, 0.1),
+    # 13: 0 = battery fully charged (FUL), otherwise 24.0-29.0 V, 0.5 V step
+    "battery_redischarge_voltage": ("battery_redischarge_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 0.0, 29.0, 0.5),
+    # 27: manual gives no range; bounded like program 26
+    "battery_float_voltage": ("battery_float_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 24.0, 30.0, 0.1),
     "restore_second_output_battery_capacity": ("restore_second_output_battery_capacity", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 50.0, 1.0),
     "restore_second_output_delay_time": ("restore_second_output_delay_time", "min", None, 0.0, 60.0, 5.0),
     "bms_lock_machine_battery_capacity": ("bms_lock_machine_battery_capacity", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 20.0, 1.0),
     "grid_connected_current": ("grid_connected_current", UNIT_AMPERE, DEVICE_CLASS_CURRENT, 0.0, 150.0, 1.0),
-    "maximum_mains_charging_current": ("maximum_mains_charging_current", UNIT_AMPERE, DEVICE_CLASS_CURRENT, 2.0, 60.0, 10.0),
-    "maximum_charging_current": ("maximum_charging_current", UNIT_AMPERE, DEVICE_CLASS_CURRENT, 10.0, 120.0, 10.0),
+    # 24: low battery alarm voltage, 20.0-27.0 V (PSLV<XX.X>)
+    "low_battery_alarm_voltage": ("low_battery_alarm_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 20.0, 27.0, 0.1),
+    # 39 / 40 / 41: BMS SOC thresholds (BMSB2UC / BMSU2BC / BMSSRC <DDD>), used when program 37 (BMS) is on.
+    # The manual gives no range; the inverter rejects values it does not accept.
+    "bms_soc_turn_to_ac": ("bms_soc_turn_to_ac", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 1.0),
+    "bms_soc_turn_to_dc": ("bms_soc_turn_to_dc", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 1.0),
+    "bms_restart_soc": ("bms_restart_soc", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 1.0),
+    # 11: 2 A, then 10-60 A in 10 A steps (validated in C++; step 1 so 2 and 10 are both reachable)
+    "maximum_mains_charging_current": ("maximum_mains_charging_current", UNIT_AMPERE, DEVICE_CLASS_CURRENT, 2.0, 60.0, 1.0),
+    # 02: 10 A up to the 3024EMH maximum of 100 A, 10 A steps
+    "maximum_charging_current": ("maximum_charging_current", UNIT_AMPERE, DEVICE_CLASS_CURRENT, 10.0, 100.0, 10.0),
 }
 
 UNSAFE_WRITE_NUMBERS = {
@@ -154,7 +189,19 @@ WRITE_SELECTS = {
     "charger_priority": ("CSO", "SNU", "OSO", "SOR"),
     "output_source_priority": ("SUB priority", "SBU priority", "Utility first (legacy)", "PEC Mode (CT)"),
     "pv_energy_feeding_priority": ("BLU", "LBU"),
-    "battery_type": ("AGM", "USE", "LifePo"),
+    # PBT00..PBT09 per the Solar of Things protocol MH2081759; "LifePo" is the LIA (03) profile.
+    "battery_type": ("AGM", "FLD", "USE", "LifePo", "PYL", "TQF", "GRO", "LIB", "LIC", "FEL"),
+    # Manual programs 03, 09 and 10. Frames match the cloud-generated ones, but they change the
+    # AC input/output topology, so they stay behind write_profile: unsafe.
+    "ac_input_voltage_range": ("APL", "UPS"),
+    "output_frequency": ("50 Hz", "60 Hz"),
+    "output_voltage": ("220 V", "230 V", "240 V"),
+}
+
+UNSAFE_WRITE_SELECTS = {
+    "ac_input_voltage_range",
+    "output_frequency",
+    "output_voltage",
 }
 
 
@@ -188,10 +235,17 @@ def validate_write_config(config):
         raise cv.Invalid("write entities require passive_mode: false")
     if has_writes and config.get(CONF_WRITE_PROFILE) == WRITE_PROFILE_READ_ONLY:
         raise cv.Invalid("write entities require write_profile: beta or unsafe")
-    unsafe_numbers = UNSAFE_WRITE_NUMBERS.intersection(config.get(CONF_NUMBERS, {}))
-    if unsafe_numbers and config.get(CONF_WRITE_PROFILE) != WRITE_PROFILE_UNSAFE:
-        names = ", ".join(sorted(unsafe_numbers))
-        raise cv.Invalid(f"{names} require write_profile: unsafe because live probes were NAK-only or unsupported")
+    unsafe_entities = (
+        UNSAFE_WRITE_NUMBERS.intersection(config.get(CONF_NUMBERS, {}))
+        | UNSAFE_WRITE_SWITCHES.intersection(config.get(CONF_SWITCHES, {}))
+        | UNSAFE_WRITE_SELECTS.intersection(config.get(CONF_SELECTS, {}))
+    )
+    if unsafe_entities and config.get(CONF_WRITE_PROFILE) != WRITE_PROFILE_UNSAFE:
+        names = ", ".join(sorted(unsafe_entities))
+        raise cv.Invalid(
+            f"{names} require write_profile: unsafe because they are unconfirmed, NAK-only on other "
+            "firmware, or change the AC input/output topology"
+        )
     return config
 
 

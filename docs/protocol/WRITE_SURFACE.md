@@ -145,6 +145,62 @@ NAK-only or unsupported rows are excluded from the normal beta profile. The comp
 Live decoder verification on 2026-05-01 confirmed the `display_return_homepage` disable wire form as `50 44 6B 42 0B 0D` and the restore wire form as `50 45 6B 71 3A 0D`, both with `(ACK9 ` responses.
 Live decoder verification on 2026-05-01 also confirmed the binary equalization mode row: `PBEQE1` on the wire as `50 42 45 51 45 31 4A 13 0D` and `PBEQE0Z2` as `50 42 45 51 45 30 5A 32 0D`, both with `(ACK9 ` responses. The portal snapshot renders this row as `Off` / `On`.
 
+## GR3024EMH (24 V, `HPVINV08`, firmware `20.04`) manual coverage
+
+This fork targets an Easun GR3024EMH. Its manual (`55304-200-855`, version 06) lists LCD programs 00-41. Number ranges in `__init__.py` and the C++ range checks follow the 24 V column of that manual.
+
+### Source of the encoders
+
+The Solar of Things cloud registers this inverter under gather protocol `MH2081759` (version code 32). For its Bluetooth "near" mode, the vendor app asks the cloud to build the raw frame for a setting:
+
+`POST https://solar.siseli.com/apis/near/dtu/gen/device/config/write?protocolNo=MH2081759&verCode=32`, with headers `IOT-Token` (the account's access token) and `IOT-DtuId` (the account's DTU ID) and body `{"key": "<setting key>", "value": "<value>"}`. The reply's `data.cmdData` is the base64 frame, CRC and `0D` included. Nothing is sent to an inverter.
+
+Every encoder in the table below was checked against that builder on 2026-12-18. The component's CRC16/XMODEM with the `28`/`0D`/`0A` byte bump reproduced all 23 sampled cloud frames. The builder also reproduces the bus-confirmed `BMSSDC<DDD>`, `PCPxx`, `POPxx`, `PEa` and `PExSh` frames.
+
+Cloud option lists: `batteryTypeSetting` 0=AGM 1=FLD 2=USE 3=LIA 4=PYL 5=TQF 6=GRO 7=LIB 8=LIC 9=FEL; `chargerPrioritySetting` 0=CSO 1=SNU 2=OSO 3=SOR; `outputSourcePrioritySetting` 0=SUB 1=SBU 2=SUF 3=PEC; `gridWorkingRangeSetting` 0=APL 1=UPS.
+
+| Program | Setting | Cloud key | Entity | Encoder | Profile / notes |
+|---:|---|---|---|---|---|
+| 01 | Output source priority | `outputSourcePrioritySetting` | `output_source_priority` | `POP00`-`POP03` | beta; option labels unchanged because automations use them |
+| 02 | Maximum charging current | `maximumChargingCurrentSetting` | `maximum_charging_current` | `MNCHGC<DDD>` | beta; 10-100 A, 10 A steps |
+| 03 | AC input voltage range | `gridWorkingRangeSetting` | `ac_input_voltage_range` | `PGR00` APL / `PGR01` UPS | unsafe (topology) |
+| 05 | Battery type | `batteryTypeSetting` | `battery_type` | `PBT00`-`PBT09` | beta, disabled by default; `LifePo` = LIA (03) |
+| 06 / 07 | Overload / over-temperature restart | `overloadAutomaticRestart` / `overTemperatureAutomaticRestart` | `overload_restart` / `over_temperature_restart` | `PEu`/`PDu`, `PEv`/`PDv` | beta |
+| 08 | ECO function | `ecoMode` | `eco_mode` | `PEj` / `PDj` | beta |
+| 09 | Output frequency | `ratedFrequencySetting` | `output_frequency` | `F50` / `F60` | unsafe (topology) |
+| 10 | Output voltage | `ratedVoltageSetting` | `output_voltage` | `V220` / `V230` / `V240` | unsafe (topology); state from the last three digits of `HEEP1[3]` |
+| 11 | Maximum utility charging current | `maximumMainsChargingCurrentSetting` | `maximum_mains_charging_current` | `MUCHGC<DDD>` | beta; 2 A or 10-60 A in 10 A steps |
+| 12 | Back to utility voltage | `batteryRechargeVoltageSetting` | `battery_recharge_voltage` | `PBCV<XX.X>` | beta; 22.0-25.5 V, 0.5 V steps |
+| 13 | Back to battery voltage | `batteryRedischargeVoltageSetting` | `battery_redischarge_voltage` | `PBDV<XX.X>` | beta; `0` = FUL (`PBDV0.0`), else 24.0-29.0 V, 0.5 V steps |
+| 16 | Charger source priority | `chargerPrioritySetting` | `charger_priority` | `PCP00`-`PCP03` | beta |
+| 18 / 19 / 20 / 22 | Alarm, return to home screen, backlight, primary-source beep | `buzzerOn` / `displayAutomaticallyReturnsToHomepage` / `backlightOn` / `inputSourceDetectionPromptSound` | existing switches | `PE*` / `PD*` | beta |
+| 23 | Overload bypass | `overloadToBypassOperation` | `overload_bypass` | `PEb` / `PDb` | beta |
+| 24 | Battery low voltage alarm | `lowBatteryAlarmVoltageSetting` | `low_battery_alarm_voltage` | `PSLV<XX.X>` | beta; 20.0-27.0 V |
+| 25 | Record fault code | `faultInformationStorage` | `fault_code_record` | `PEz` / `PDz` | beta |
+| 26 | Bulk (C.V.) charging voltage | `batteryConstantChargingVoltageSetting` | `battery_bulk_voltage` | `PCVV<XX.X>` | unsafe (NAK on other firmware); 24.0-30.0 V; state from `HEEP1[14]` |
+| 27 | Floating charging voltage | `batteryFloatChargingVoltageSetting` | `battery_float_voltage` | `PBFT<XX.X>` | unsafe (NAK on other firmware); 24.0-30.0 V; state from `HEEP1[15]` |
+| 29 | Low DC cut-off voltage | `batteryCutOffVoltageSetting` | `battery_cut_off_voltage` | `PSDV<XX.X>` | unsafe (NAK on other firmware); 20.0-26.0 V; state from `HEEP1[16]` |
+| 30 | Battery equalization | `batteryEqualizationModeEnableSetting` | `battery_equalization_mode_enable` | `PBEQE1` / `PBEQE0Z2` | beta |
+| 31 | Battery equalization voltage | `batteryEqualizationVoltageSetting` | `battery_equalization_voltage` | `PBEQV<XX.XX>` | beta; 24.0-30.0 V |
+| 33 / 34 / 35 | Equalized time / timeout / interval | `batteryEqualization*Setting` | existing numbers | `PBEQT` / `PBEQOT` / `PBEQP` | beta |
+| 36 | Equalization activated immediately | not in the cloud protocol | `battery_equalization_activate_now` | `PBEQA1` / `PBEQA0` | unsafe; unconfirmed guess |
+| 37 | BMS function switch | `bmsFunctionEnableSetting` | `bms_function_enable` | `BMSC01` / `BMSC00` | beta |
+| 38 | Bat SOC under lock | `bmsLockMachineBatteryCapacity` | `bms_lock_machine_battery_capacity` | `BMSSDC<DDD>` | beta; state from `HEEP1[10]` |
+| 39 | Bat SOC turn to AC | `restoreMainsChargingBatteryCapacity` | `bms_soc_turn_to_ac` | `BMSB2UC<DDD>` | beta; state from `HEEP1[11]` |
+| 40 | Bat SOC turn to DC | `restoreBatteryDischargingBatteryCapacity` | `bms_soc_turn_to_dc` | `BMSU2BC<DDD>` | beta; state from `HEEP1[12]` |
+| 41 | Bat restart SOC | `inverterStartupBatteryCapacity` | `bms_restart_soc` | `BMSSRC<DDD>` | beta; state from `HEEP1[13]` |
+
+`HEEP1[11..13]` were confirmed on the GR3024EMH: changing program 41 on the LCD from 35% to 40% changed only `HEEP1[13]` (`035` -> `040`), and `015` / `040` match the owner's settings for 39 / 40. The same values are also exposed as read-only diagnostic sensors with the same names.
+
+Not exposed: 28 Reset factory setting (cloud key `controlParametersToDefaultValue`), left out on purpose because it is destructive. The cloud protocol also has `dischargeCurrentLimit` (`DISCC<DDD>`), which is not in the GR3024EMH manual.
+
+Which thresholds the inverter uses depends on program 37 (BMS function switch), as observed by the owner on the GR3024EMH:
+
+- BMS function on: the SOC thresholds 39 (to AC), 40 (to DC) and 41 (restart) are used.
+- BMS function off: the voltage thresholds 12 (`battery_recharge_voltage`) and 13 (`battery_redischarge_voltage`) are used.
+
+The cloud-generated frames are byte-exact, but none of the new rows has a bus ACK on this inverter yet. Write the current value first (for example 39 = 15), check `last_write_status` for `ack`, and confirm the HEEP1 readback before changing values from automations.
+
 ## Safety Policy
 
 The production examples exclude all write families:

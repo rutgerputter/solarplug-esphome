@@ -1,5 +1,6 @@
 #include "solarplug.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -7,6 +8,11 @@ namespace esphome {
 namespace solarplug {
 
 namespace {
+
+bool is_half_volt_step(float value) {
+  const float doubled = value * 2.0f;
+  return std::fabs(doubled - std::round(doubled)) < 0.01f;
+}
 
 std::optional<float> parse_optional_float(const std::string &value) {
   char *end = nullptr;
@@ -250,11 +256,11 @@ FieldList decode_hbat(const std::vector<std::string> &tokens) {
   fields.reserve(8);
   if (!tokens.empty()) {
     add_field(fields, "battery_type_code", tokens[0], nullptr, "high");
-    if (tokens[0] == "03")
-      add_field(fields, "battery_type", "LifePo", nullptr, "high");
-    if (tokens[0] == "02")
-      add_field(fields, "battery_type", "USE", nullptr, "high");
-    else {
+    static const char *const battery_types[] = {"AGM", "FLD", "USE", "LifePo", "PYL", "TQF", "GRO", "LIB", "LIC", "FEL"};
+    const int code = is_digits(tokens[0]) && !tokens[0].empty() ? std::atoi(tokens[0].c_str()) : -1;
+    if (code >= 0 && code < static_cast<int>(sizeof(battery_types) / sizeof(battery_types[0]))) {
+      add_field(fields, "battery_type", battery_types[code], nullptr, "high");
+    } else {
       add_field(fields, "battery_type", tokens[0], nullptr, "medium");
     }
   }
@@ -661,6 +667,17 @@ bool SolarPlugComponent::send_write_switch(const std::string &key, bool state) {
   if (key == "bms_function_enable")
     return this->queue_write_frame_("BMS Function Enable Setting", state ? "BMSC01" : "BMSC00",
                                     FrameStyle::CRC_XMODEM_CR);
+  // Manual programs 08, 23, 25 and 36. Same PE<x>/PD<x> flag family as the confirmed rows above
+  // (PI30 letters j, b, z), plus the PBEQA equalization-activate family. Not yet ACK-confirmed.
+  if (key == "eco_mode")
+    return this->queue_write_frame_("ECO Function", state ? "PEj" : "PDj", FrameStyle::CRC_XMODEM_CR);
+  if (key == "overload_bypass")
+    return this->queue_write_frame_("Overload Bypass", state ? "PEb" : "PDb", FrameStyle::CRC_XMODEM_CR);
+  if (key == "fault_code_record")
+    return this->queue_write_frame_("Record Fault Code", state ? "PEz" : "PDz", FrameStyle::CRC_XMODEM_CR);
+  if (key == "battery_equalization_activate_now")
+    return this->queue_write_frame_("Equalization Activated Immediately", state ? "PBEQA1" : "PBEQA0",
+                                    FrameStyle::CRC_XMODEM_CR);
   ESP_LOGW(TAG, "unknown write switch key=%s", key.c_str());
   return false;
 }
@@ -703,15 +720,36 @@ bool SolarPlugComponent::send_write_select(const std::string &key, const std::st
     }
   }
   if (key == "battery_type") {
-    if (value == "AGM") {
-      return this->queue_write_frame_("Battery Type Setting", "PBT01", FrameStyle::CRC_XMODEM_CR);
+    // PBT00..PBT09 per the Solar of Things protocol MH2081759 (AGM is 00, not 01: 01 is Flooded).
+    static const char *const battery_types[] = {"AGM", "FLD", "USE", "LifePo", "PYL", "TQF", "GRO", "LIB", "LIC", "FEL"};
+    for (unsigned index = 0; index < sizeof(battery_types) / sizeof(battery_types[0]); index++) {
+      if (value == battery_types[index]) {
+        char frame[8];
+        std::snprintf(frame, sizeof(frame), "PBT%02u", index);
+        return this->queue_write_frame_("Battery Type Setting", frame, FrameStyle::CRC_XMODEM_CR);
+      }
     }
-    if (value == "USE") {
-      return this->queue_write_frame_("Battery Type Setting", "PBT02", FrameStyle::CRC_XMODEM_CR);
-    }    
-    if (value == "LifePo") {
-      return this->queue_write_frame_("Battery Type Setting", "PBT03", FrameStyle::CRC_XMODEM_CR);
-    }
+  }
+  // Manual programs 03, 09 and 10. Not yet ACK-confirmed on the bus.
+  if (key == "ac_input_voltage_range") {
+    if (value == "APL")
+      return this->queue_write_frame_("AC Input Voltage Range", "PGR00", FrameStyle::CRC_XMODEM_CR);
+    if (value == "UPS")
+      return this->queue_write_frame_("AC Input Voltage Range", "PGR01", FrameStyle::CRC_XMODEM_CR);
+  }
+  if (key == "output_frequency") {
+    if (value == "50 Hz")
+      return this->queue_write_frame_("Output Frequency", "F50", FrameStyle::CRC_XMODEM_CR);
+    if (value == "60 Hz")
+      return this->queue_write_frame_("Output Frequency", "F60", FrameStyle::CRC_XMODEM_CR);
+  }
+  if (key == "output_voltage") {
+    if (value == "220 V")
+      return this->queue_write_frame_("Output Voltage", "V220", FrameStyle::CRC_XMODEM_CR);
+    if (value == "230 V")
+      return this->queue_write_frame_("Output Voltage", "V230", FrameStyle::CRC_XMODEM_CR);
+    if (value == "240 V")
+      return this->queue_write_frame_("Output Voltage", "V240", FrameStyle::CRC_XMODEM_CR);
   }
   ESP_LOGW(TAG, "unknown write select key=%s value=%s", key.c_str(), value.c_str());
   return false;
@@ -720,7 +758,7 @@ bool SolarPlugComponent::send_write_select(const std::string &key, const std::st
 bool SolarPlugComponent::send_write_number(const std::string &key, float value) {
   char frame[24];
   if (key == "battery_equalization_voltage") {
-    if (value < 48.0f || value > 60.0f) {
+    if (value < 24.0f || value > 30.0f) {
       ESP_LOGW(TAG, "battery equalization voltage out of range: %.2f", value);
       return false;
     }
@@ -754,7 +792,7 @@ bool SolarPlugComponent::send_write_number(const std::string &key, float value) 
     return this->queue_write_frame_("Battery Equalization Time Setting", frame, FrameStyle::CRC_XMODEM_CR);
   }
   if (key == "battery_cut_off_voltage") {
-    if (value < 40.0f || value > 60.0f) {
+    if (value < 20.0f || value > 26.0f) {
       ESP_LOGW(TAG, "battery cut off voltage out of range: %.1f", value);
       return false;
     }
@@ -762,7 +800,7 @@ bool SolarPlugComponent::send_write_number(const std::string &key, float value) 
     return this->queue_write_frame_("Battery Cut Off Voltage Setting", frame, FrameStyle::CRC_XMODEM_CR);
   }
   if (key == "battery_bulk_voltage") {
-    if (value < 48.0f || value > 58.4f) {
+    if (value < 24.0f || value > 30.0f) {
       ESP_LOGW(TAG, "battery bulk voltage out of range: %.1f", value);
       return false;
     }
@@ -770,7 +808,7 @@ bool SolarPlugComponent::send_write_number(const std::string &key, float value) 
     return this->queue_write_frame_("Battery Constant Charging Voltage Setting", frame, FrameStyle::CRC_XMODEM_CR);
   }
   if (key == "battery_recharge_voltage") {
-    if (value < 44.0f || value > 51.0f) {
+    if (value < 22.0f || value > 25.5f || !is_half_volt_step(value)) {
       ESP_LOGW(TAG, "battery recharge voltage out of range: %.1f", value);
       return false;
     }
@@ -778,15 +816,18 @@ bool SolarPlugComponent::send_write_number(const std::string &key, float value) 
     return this->queue_write_frame_("Battery Recharge Voltage Setting", frame, FrameStyle::CRC_XMODEM_CR);
   }
   if (key == "battery_redischarge_voltage") {
-    if (value < 0.0f || value > 58.0f) {
+    // 0 selects "battery fully charged" (FUL); otherwise 24.0-29.0 V in 0.5 V steps.
+    const bool full_charge = value < 0.25f;
+    if (!full_charge && (value < 24.0f || value > 29.0f || !is_half_volt_step(value))) {
       ESP_LOGW(TAG, "battery redischarge voltage out of range: %.1f", value);
       return false;
     }
-    std::snprintf(frame, sizeof(frame), "PBDV%02.1f", value);
+    // The cloud encodes "battery fully charged" as PBDV0.0.
+    std::snprintf(frame, sizeof(frame), "PBDV%.1f", full_charge ? 0.0f : value);
     return this->queue_write_frame_("Battery Redischarge Voltage Setting", frame, FrameStyle::CRC_XMODEM_CR);
   }
   if (key == "battery_float_voltage") {
-    if (value < 48.0f || value > 58.4f) {
+    if (value < 24.0f || value > 30.0f) {
       ESP_LOGW(TAG, "battery float voltage out of range: %.1f", value);
       return false;
     }
@@ -827,15 +868,40 @@ bool SolarPlugComponent::send_write_number(const std::string &key, float value) 
     return this->queue_write_frame_("Grid Connected Current Setting", frame, FrameStyle::CRC_XMODEM_CR);
   }
   if (key == "maximum_mains_charging_current") {
-    if (value < 0.0f || value > 60.0f) {
+    // Manual program 11: 2 A, then 10-60 A in 10 A steps.
+    const unsigned rounded = static_cast<unsigned>(value + 0.5f);
+    if (value < 0.0f || rounded > 60 || (rounded != 2 && (rounded < 10 || rounded % 10 != 0))) {
       ESP_LOGW(TAG, "maximum mains charging current out of range: %.0f", value);
       return false;
     }
     std::snprintf(frame, sizeof(frame), "MUCHGC%03u", static_cast<unsigned>(value + 0.5f));
     return this->queue_write_frame_("Maximum Mains Charging Current Setting", frame, FrameStyle::CRC_XMODEM_CR);
   }
+  // Programs 39/40/41 and 24, with the frames the Solar of Things cloud generates for protocol MH2081759.
+  if (key == "bms_soc_turn_to_ac" || key == "bms_soc_turn_to_dc" || key == "bms_restart_soc") {
+    if (value < 0.0f || value > 100.0f) {
+      ESP_LOGW(TAG, "%s out of range: %.0f", key.c_str(), value);
+      return false;
+    }
+    const char *prefix = key == "bms_soc_turn_to_ac" ? "BMSB2UC" : (key == "bms_soc_turn_to_dc" ? "BMSU2BC" : "BMSSRC");
+    const char *label = key == "bms_soc_turn_to_ac"
+                            ? "Bat SOC Turn To AC"
+                            : (key == "bms_soc_turn_to_dc" ? "Bat SOC Turn To DC" : "Bat Restart SOC");
+    std::snprintf(frame, sizeof(frame), "%s%03u", prefix, static_cast<unsigned>(value + 0.5f));
+    return this->queue_write_frame_(label, frame, FrameStyle::CRC_XMODEM_CR);
+  }
+  if (key == "low_battery_alarm_voltage") {
+    if (value < 20.0f || value > 27.0f) {
+      ESP_LOGW(TAG, "low battery alarm voltage out of range: %.1f", value);
+      return false;
+    }
+    std::snprintf(frame, sizeof(frame), "PSLV%.1f", value);
+    return this->queue_write_frame_("Low Battery Alarm Voltage Setting", frame, FrameStyle::CRC_XMODEM_CR);
+  }
   if (key == "maximum_charging_current") {
-    if (value < 10.0f || value > 120.0f) {
+    // Manual program 02: 10 A up to the 3024EMH maximum of 100 A, 10 A steps.
+    const unsigned rounded = static_cast<unsigned>(value + 0.5f);
+    if (value < 10.0f || rounded > 100 || rounded % 10 != 0) {
       ESP_LOGW(TAG, "maximum charging current out of range: %.0f", value);
       return false;
     }
@@ -988,10 +1054,51 @@ void SolarPlugComponent::publish_write_states_from_heep1_(const std::string &pay
       this->publish_write_number_state_("bms_lock_machine_battery_capacity", *bms_lock_capacity);
     }
   }
+  // Manual programs 39 (SOC turn to AC), 40 (SOC turn to DC) and 41 (restart SOC).
+  // HEEP1[13] was confirmed by changing program 41 on the LCD (035 -> 040).
+  static const char *const soc_keys[] = {"bms_soc_turn_to_ac", "bms_soc_turn_to_dc", "bms_restart_soc"};
+  static const char *const soc_fields[] = {"bms_soc_turn_to_ac_percent", "bms_soc_turn_to_dc_percent",
+                                           "bms_restart_soc_percent"};
+  for (size_t offset = 0; offset < 3; offset++) {
+    if (tokens.size() <= 11 + offset)
+      break;
+    this->publish_numeric_("HEEP1", soc_fields[offset], tokens[11 + offset]);
+    auto soc = parse_optional_float(tokens[11 + offset]);
+    if (soc.has_value()) {
+      this->publish_write_number_state_(soc_keys[offset], *soc);
+    }
+  }
   if (tokens.size() > 17) {
     auto grid_connected_current = parse_optional_float(tokens[17]);
     if (grid_connected_current.has_value()) {
       this->publish_write_number_state_("grid_connected_current", *grid_connected_current);
+    }
+  }
+  // HEEP1[14..16] line up with manual programs 26 (bulk), 27 (float) and 29 (cut-off); on the
+  // GR3024EMH they read 028.2 / 028.2 / 021.0, matching the manual's 24 V defaults for 26 and 29.
+  if (tokens.size() > 14) {
+    auto bulk_voltage = parse_optional_float(tokens[14]);
+    if (bulk_voltage.has_value()) {
+      this->publish_write_number_state_("battery_bulk_voltage", *bulk_voltage);
+    }
+  }
+  if (tokens.size() > 15) {
+    auto float_voltage = parse_optional_float(tokens[15]);
+    if (float_voltage.has_value()) {
+      this->publish_write_number_state_("battery_float_voltage", *float_voltage);
+    }
+  }
+  if (tokens.size() > 16) {
+    auto cut_off_voltage = parse_optional_float(tokens[16]);
+    if (cut_off_voltage.has_value()) {
+      this->publish_write_number_state_("battery_cut_off_voltage", *cut_off_voltage);
+    }
+  }
+  // The packed HEEP1[3] token ends in the rated output voltage (program 10), e.g. "...230".
+  if (tokens.size() > 3 && tokens[3].size() >= 3 && is_digits(tokens[3])) {
+    const std::string rated_voltage = tokens[3].substr(tokens[3].size() - 3);
+    if (rated_voltage == "220" || rated_voltage == "230" || rated_voltage == "240") {
+      this->publish_write_select_state_("output_voltage", rated_voltage + " V");
     }
   }
 }

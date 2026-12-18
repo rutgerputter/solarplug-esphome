@@ -242,15 +242,16 @@ write_controls:
     portal_key: batteryTypeSetting
     portal_label: Battery Type Setting
     options:
-      AGM: PBT01
+      AGM: PBT00
+      FLD: PBT01
       USE: PBT02
       LIA: PBT03
       PYL: PBT04
       TQF: PBT05
       GRO: PBT06
-      FEL: PBT06
       LIB: PBT07
       LIC: PBT08
+      FEL: PBT09
     frame_style: crc_xmodem_cr
     policy: topology_risk
     profile: lab
@@ -316,3 +317,104 @@ write_controls:
     frame_style: crc_xmodem_cr
     policy: portal_rejected
     profile: unsafe
+  # GR3024EMH manual programs. Frames match the Solar of Things cloud builder for
+  # protocol MH2081759 (see docs/protocol/WRITE_SURFACE.md); not yet ACKed on the bus.
+  - key: eco_mode
+    domain: switch
+    portal_label: ECO Function (program 08)
+    options:
+      "off": PDj
+      "on": PEj
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated
+    profile: lab
+  - key: overload_bypass
+    domain: switch
+    portal_label: Overload Bypass (program 23)
+    options:
+      "off": PDb
+      "on": PEb
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated
+    profile: lab
+  - key: fault_code_record
+    domain: switch
+    portal_label: Record Fault Code (program 25)
+    options:
+      "off": PDz
+      "on": PEz
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated
+    profile: lab
+  - key: battery_equalization_activate_now
+    domain: switch
+    portal_label: Equalization Activated Immediately (program 36)
+    options:
+      "off": PBEQA0
+      "on": PBEQA1
+    frame_style: crc_xmodem_cr
+    policy: unprobed
+    profile: unsafe
+  - key: ac_input_voltage_range
+    domain: select
+    portal_label: AC Input Voltage Range (program 03)
+    options:
+      APL: PGR00
+      UPS: PGR01
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated_topology_risk
+    profile: unsafe
+  - key: output_frequency
+    domain: select
+    portal_label: Output Frequency (program 09)
+    options:
+      50 Hz: F50
+      60 Hz: F60
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated_topology_risk
+    profile: unsafe
+  - key: output_voltage
+    domain: select
+    portal_label: Output Voltage (program 10)
+    options:
+      220 V: V220
+      230 V: V230
+      240 V: V240
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated_topology_risk
+    profile: unsafe
+  - key: low_battery_alarm_voltage
+    domain: number
+    portal_key: lowBatteryAlarmVoltageSetting
+    portal_label: Low Battery Alarm Voltage Setting (program 24)
+    request_template: PSLV<XX.X>
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated
+    profile: lab
+  - key: bms_soc_turn_to_ac
+    domain: number
+    portal_key: restoreMainsChargingBatteryCapacity
+    portal_label: Bat SOC Turn To AC (program 39)
+    request_template: BMSB2UC<DDD>
+    readback: HEEP1[11]
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated
+    profile: lab
+  - key: bms_soc_turn_to_dc
+    domain: number
+    portal_key: restoreBatteryDischargingBatteryCapacity
+    portal_label: Bat SOC Turn To DC (program 40)
+    request_template: BMSU2BC<DDD>
+    readback: HEEP1[12]
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated
+    profile: lab
+  - key: bms_restart_soc
+    domain: number
+    portal_key: inverterStartupBatteryCapacity
+    portal_label: Bat Restart SOC (program 41)
+    request_template: BMSSRC<DDD>
+    readback: HEEP1[13]
+    frame_style: crc_xmodem_cr
+    policy: cloud_generated
+    profile: lab
