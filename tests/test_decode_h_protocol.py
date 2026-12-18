@@ -832,9 +832,11 @@ class DecodeHProtocolTest(unittest.TestCase):
         self.assertNotIn("PBEQV", component_schema)
         self.assertNotIn("PDSRS", component_schema)
         self.assertNotIn("PDDLYT", component_schema)
-        self.assertIn('"charger_priority": ("CSO", "SNU", "OSO")', component_schema)
+        # SOR is charger priority 3 (PCP03) in the Solar of Things protocol MH2081759.
+        self.assertIn('"charger_priority": ("CSO", "SNU", "OSO", "SOR")', component_schema)
+        # PEC is output source priority 3 (POP03) in the Solar of Things protocol MH2081759.
         self.assertIn(
-            '"output_source_priority": ("SUB priority", "SBU priority", "Utility first (legacy)")',
+            '"output_source_priority": ("SUB priority", "SBU priority", "Utility first (legacy)", "PEC Mode (CT)")',
             component_schema,
         )
         self.assertIn('"pv_energy_feeding_priority": ("BLU", "LBU")', component_schema)
