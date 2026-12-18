@@ -256,13 +256,9 @@ FieldList decode_hbat(const std::vector<std::string> &tokens) {
   fields.reserve(8);
   if (!tokens.empty()) {
     add_field(fields, "battery_type_code", tokens[0], nullptr, "high");
-    static const char *const battery_types[] = {"AGM", "FLD", "USE", "LifePo", "PYL", "TQF", "GRO", "LIB", "LIC", "FEL"};
-    const int code = is_digits(tokens[0]) && !tokens[0].empty() ? std::atoi(tokens[0].c_str()) : -1;
-    if (code >= 0 && code < static_cast<int>(sizeof(battery_types) / sizeof(battery_types[0]))) {
-      add_field(fields, "battery_type", battery_types[code], nullptr, "high");
-    } else {
-      add_field(fields, "battery_type", tokens[0], nullptr, "medium");
-    }
+    // On the GR3024EMH (HPVINV08, firmware 20.04) this code stays 02 while program 05 is PYL and after
+    // an ACKed PBT04, so it is not the program 05 setting there. Publish the raw code, not a name.
+    add_field(fields, "battery_type", tokens[0], nullptr, "low");
   }
   if (tokens.size() > 1)
     add_field(fields, "battery_voltage_v", tokens[1], "V", "high");
@@ -1022,9 +1018,8 @@ void SolarPlugComponent::publish_write_select_state_(const std::string &key, con
 }
 
 void SolarPlugComponent::publish_write_states_from_hbat_() {
-  if (!this->latest_.hbat_battery_type.empty()) {
-    this->publish_write_select_state_("battery_type", this->latest_.hbat_battery_type);
-  }
+  // The battery_type select is no longer driven from HBAT: HBAT[0] does not track program 05 on the
+  // GR3024EMH, so the select keeps the last value written.
 }
 
 void SolarPlugComponent::publish_write_states_from_heep1_(const std::string &payload) {

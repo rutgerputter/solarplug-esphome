@@ -164,7 +164,7 @@ Cloud option lists: `batteryTypeSetting` 0=AGM 1=FLD 2=USE 3=LIA 4=PYL 5=TQF 6=G
 | 01 | Output source priority | `outputSourcePrioritySetting` | `output_source_priority` | `POP00`-`POP03` | beta; option labels unchanged because automations use them |
 | 02 | Maximum charging current | `maximumChargingCurrentSetting` | `maximum_charging_current` | `MNCHGC<DDD>` | beta; 10-100 A, 10 A steps |
 | 03 | AC input voltage range | `gridWorkingRangeSetting` | `ac_input_voltage_range` | `PGR00` APL / `PGR01` UPS | unsafe (topology) |
-| 05 | Battery type | `batteryTypeSetting` | `battery_type` | `PBT00`-`PBT09` | beta, disabled by default; `LifePo` = LIA (03) |
+| 05 | Battery type | `batteryTypeSetting` | `battery_type` | `PBT00`-`PBT09` | beta, disabled by default; `LifePo` = LIA (03); `PBT04` (PYL) bus-confirmed (`ack PBT04`, 2026-12-18). No readback: see below |
 | 06 / 07 | Overload / over-temperature restart | `overloadAutomaticRestart` / `overTemperatureAutomaticRestart` | `overload_restart` / `over_temperature_restart` | `PEu`/`PDu`, `PEv`/`PDv` | beta |
 | 08 | ECO function | `ecoMode` | `eco_mode` | `PEj` / `PDj` | beta; `PDj` bus-confirmed (`ack PDj`, 2026-12-18), `PEj` not yet sent |
 | 09 | Output frequency | `ratedFrequencySetting` | `output_frequency` | `F50` / `F60` | unsafe (topology) |
@@ -191,6 +191,8 @@ Cloud option lists: `batteryTypeSetting` 0=AGM 1=FLD 2=USE 3=LIA 4=PYL 5=TQF 6=G
 | 41 | Bat restart SOC | `inverterStartupBatteryCapacity` | `bms_restart_soc` | `BMSSRC<DDD>` | beta, bus-confirmed (`ack BMSSRC040`, 2026-12-18); state from `HEEP1[13]` |
 
 `HEEP1[11..13]` were confirmed on the GR3024EMH: changing program 41 on the LCD from 35% to 40% changed only `HEEP1[13]` (`035` -> `040`), and `015` / `040` match the owner's settings for 39 / 40. The same values are also exposed as read-only diagnostic sensors with the same names.
+
+Battery type readback: on this inverter the first `HBAT` field stays `02` while program 05 is PYL, and it stayed `02` after an ACKed `PBT04`. So it is not the program 05 setting on this firmware (another inverter in this repo reported `04` for PYL). The component now publishes that field as a raw code and no longer sets the `battery_type` select from it; the select shows the last value written.
 
 Not exposed: 28 Reset factory setting (cloud key `controlParametersToDefaultValue`), left out on purpose because it is destructive. The cloud protocol also has `dischargeCurrentLimit` (`DISCC<DDD>`), which is not in the GR3024EMH manual.
 
