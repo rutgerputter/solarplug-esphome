@@ -186,7 +186,7 @@ Cloud option lists: `batteryTypeSetting` 0=AGM 1=FLD 2=USE 3=LIA 4=PYL 5=TQF 6=G
 | 36 | Equalization activated immediately | not in the cloud protocol | `battery_equalization_activate_now` | `PBEQA1` / `PBEQA0` | unsafe; unconfirmed guess |
 | 37 | BMS function switch | `bmsFunctionEnableSetting` | `bms_function_enable` | `BMSC01` / `BMSC00` | beta |
 | 38 | Bat SOC under lock | `bmsLockMachineBatteryCapacity` | `bms_lock_machine_battery_capacity` | `BMSSDC<DDD>` | beta; state from `HEEP1[10]` |
-| 39 | Bat SOC turn to AC | `restoreMainsChargingBatteryCapacity` | `bms_soc_turn_to_ac` | `BMSB2UC<DDD>` | beta; state from `HEEP1[11]` |
+| 39 | Bat SOC turn to AC | `restoreMainsChargingBatteryCapacity` | `bms_soc_turn_to_ac` | `BMSB2UC<DDD>` | beta, bus-confirmed (`ack BMSB2UC015`, 2026-12-18); state from `HEEP1[11]` |
 | 40 | Bat SOC turn to DC | `restoreBatteryDischargingBatteryCapacity` | `bms_soc_turn_to_dc` | `BMSU2BC<DDD>` | beta; state from `HEEP1[12]` |
 | 41 | Bat restart SOC | `inverterStartupBatteryCapacity` | `bms_restart_soc` | `BMSSRC<DDD>` | beta; state from `HEEP1[13]` |
 
@@ -199,7 +199,7 @@ Which thresholds the inverter uses depends on program 37 (BMS function switch), 
 - BMS function on: the SOC thresholds 39 (to AC), 40 (to DC) and 41 (restart) are used.
 - BMS function off: the voltage thresholds 12 (`battery_recharge_voltage`) and 13 (`battery_redischarge_voltage`) are used.
 
-The cloud-generated frames are byte-exact, but none of the new rows has a bus ACK on this inverter yet. Write the current value first (for example 39 = 15), check `last_write_status` for `ack`, and confirm the HEEP1 readback before changing values from automations.
+The cloud-generated frames are byte-exact. On the GR3024EMH, program 39 is bus-confirmed: writing its current value returned `ack BMSB2UC015` on 2026-12-18. The other new rows have no bus ACK on this inverter yet. Before using one from automations, write its current value, check `last_write_status` for `ack`, and confirm the HEEP1 readback.
 
 ## Safety Policy
 
