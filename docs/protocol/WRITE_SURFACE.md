@@ -187,8 +187,8 @@ Cloud option lists: `batteryTypeSetting` 0=AGM 1=FLD 2=USE 3=LIA 4=PYL 5=TQF 6=G
 | 37 | BMS function switch | `bmsFunctionEnableSetting` | `bms_function_enable` | `BMSC01` / `BMSC00` | beta |
 | 38 | Bat SOC under lock | `bmsLockMachineBatteryCapacity` | `bms_lock_machine_battery_capacity` | `BMSSDC<DDD>` | beta; state from `HEEP1[10]` |
 | 39 | Bat SOC turn to AC | `restoreMainsChargingBatteryCapacity` | `bms_soc_turn_to_ac` | `BMSB2UC<DDD>` | beta, bus-confirmed (`ack BMSB2UC015`, 2026-12-18); state from `HEEP1[11]` |
-| 40 | Bat SOC turn to DC | `restoreBatteryDischargingBatteryCapacity` | `bms_soc_turn_to_dc` | `BMSU2BC<DDD>` | beta; state from `HEEP1[12]` |
-| 41 | Bat restart SOC | `inverterStartupBatteryCapacity` | `bms_restart_soc` | `BMSSRC<DDD>` | beta; state from `HEEP1[13]` |
+| 40 | Bat SOC turn to DC | `restoreBatteryDischargingBatteryCapacity` | `bms_soc_turn_to_dc` | `BMSU2BC<DDD>` | beta, bus-confirmed (`ack BMSU2BC040`, 2026-12-18); state from `HEEP1[12]` |
+| 41 | Bat restart SOC | `inverterStartupBatteryCapacity` | `bms_restart_soc` | `BMSSRC<DDD>` | beta, bus-confirmed (`ack BMSSRC040`, 2026-12-18); state from `HEEP1[13]` |
 
 `HEEP1[11..13]` were confirmed on the GR3024EMH: changing program 41 on the LCD from 35% to 40% changed only `HEEP1[13]` (`035` -> `040`), and `015` / `040` match the owner's settings for 39 / 40. The same values are also exposed as read-only diagnostic sensors with the same names.
 
@@ -199,7 +199,7 @@ Which thresholds the inverter uses depends on program 37 (BMS function switch), 
 - BMS function on: the SOC thresholds 39 (to AC), 40 (to DC) and 41 (restart) are used.
 - BMS function off: the voltage thresholds 12 (`battery_recharge_voltage`) and 13 (`battery_redischarge_voltage`) are used.
 
-The cloud-generated frames are byte-exact. On the GR3024EMH, program 39 is bus-confirmed: writing its current value returned `ack BMSB2UC015` on 2026-12-18. The other new rows have no bus ACK on this inverter yet. Before using one from automations, write its current value, check `last_write_status` for `ack`, and confirm the HEEP1 readback.
+The cloud-generated frames are byte-exact. On the GR3024EMH, programs 39, 40 and 41 are bus-confirmed: writing their current values returned `ack BMSB2UC015`, `ack BMSU2BC040` and `ack BMSSRC040` on 2026-12-18. The other new rows have no bus ACK on this inverter yet. Before using one from automations, write its current value, check `last_write_status` for `ack`, and confirm the HEEP1 readback.
 
 ## Safety Policy
 
