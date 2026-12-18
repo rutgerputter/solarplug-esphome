@@ -166,7 +166,7 @@ Cloud option lists: `batteryTypeSetting` 0=AGM 1=FLD 2=USE 3=LIA 4=PYL 5=TQF 6=G
 | 03 | AC input voltage range | `gridWorkingRangeSetting` | `ac_input_voltage_range` | `PGR00` APL / `PGR01` UPS | unsafe (topology) |
 | 05 | Battery type | `batteryTypeSetting` | `battery_type` | `PBT00`-`PBT09` | beta, disabled by default; `LifePo` = LIA (03) |
 | 06 / 07 | Overload / over-temperature restart | `overloadAutomaticRestart` / `overTemperatureAutomaticRestart` | `overload_restart` / `over_temperature_restart` | `PEu`/`PDu`, `PEv`/`PDv` | beta |
-| 08 | ECO function | `ecoMode` | `eco_mode` | `PEj` / `PDj` | beta |
+| 08 | ECO function | `ecoMode` | `eco_mode` | `PEj` / `PDj` | beta; `PDj` bus-confirmed (`ack PDj`, 2026-12-18), `PEj` not yet sent |
 | 09 | Output frequency | `ratedFrequencySetting` | `output_frequency` | `F50` / `F60` | unsafe (topology) |
 | 10 | Output voltage | `ratedVoltageSetting` | `output_voltage` | `V220` / `V230` / `V240` | unsafe (topology); state from the last three digits of `HEEP1[3]` |
 | 11 | Maximum utility charging current | `maximumMainsChargingCurrentSetting` | `maximum_mains_charging_current` | `MUCHGC<DDD>` | beta; 2 A or 10-60 A in 10 A steps |
@@ -174,9 +174,9 @@ Cloud option lists: `batteryTypeSetting` 0=AGM 1=FLD 2=USE 3=LIA 4=PYL 5=TQF 6=G
 | 13 | Back to battery voltage | `batteryRedischargeVoltageSetting` | `battery_redischarge_voltage` | `PBDV<XX.X>` | beta; `0` = FUL (`PBDV0.0`), else 24.0-29.0 V, 0.5 V steps |
 | 16 | Charger source priority | `chargerPrioritySetting` | `charger_priority` | `PCP00`-`PCP03` | beta |
 | 18 / 19 / 20 / 22 | Alarm, return to home screen, backlight, primary-source beep | `buzzerOn` / `displayAutomaticallyReturnsToHomepage` / `backlightOn` / `inputSourceDetectionPromptSound` | existing switches | `PE*` / `PD*` | beta |
-| 23 | Overload bypass | `overloadToBypassOperation` | `overload_bypass` | `PEb` / `PDb` | beta |
+| 23 | Overload bypass | `overloadToBypassOperation` | `overload_bypass` | `PEb` / `PDb` | beta; `PDb` bus-confirmed (`ack PDb`, 2026-12-18), `PEb` not yet sent |
 | 24 | Battery low voltage alarm | `lowBatteryAlarmVoltageSetting` | `low_battery_alarm_voltage` | `PSLV<XX.X>` | beta; 20.0-27.0 V |
-| 25 | Record fault code | `faultInformationStorage` | `fault_code_record` | `PEz` / `PDz` | beta |
+| 25 | Record fault code | `faultInformationStorage` | `fault_code_record` | `PEz` / `PDz` | beta; `PDz` bus-confirmed (`ack PDz`, 2026-12-18), `PEz` not yet sent |
 | 26 | Bulk (C.V.) charging voltage | `batteryConstantChargingVoltageSetting` | `battery_bulk_voltage` | `PCVV<XX.X>` | unsafe (NAK on other firmware); 24.0-30.0 V; state from `HEEP1[14]` |
 | 27 | Floating charging voltage | `batteryFloatChargingVoltageSetting` | `battery_float_voltage` | `PBFT<XX.X>` | unsafe (NAK on other firmware); 24.0-30.0 V; state from `HEEP1[15]` |
 | 29 | Low DC cut-off voltage | `batteryCutOffVoltageSetting` | `battery_cut_off_voltage` | `PSDV<XX.X>` | unsafe (NAK on other firmware); 20.0-26.0 V; state from `HEEP1[16]` |
@@ -199,7 +199,7 @@ Which thresholds the inverter uses depends on program 37 (BMS function switch), 
 - BMS function on: the SOC thresholds 39 (to AC), 40 (to DC) and 41 (restart) are used.
 - BMS function off: the voltage thresholds 12 (`battery_recharge_voltage`) and 13 (`battery_redischarge_voltage`) are used.
 
-The cloud-generated frames are byte-exact. On the GR3024EMH, programs 39, 40 and 41 are bus-confirmed: writing their current values returned `ack BMSB2UC015`, `ack BMSU2BC040` and `ack BMSSRC040` on 2026-12-18. The other new rows have no bus ACK on this inverter yet. Before using one from automations, write its current value, check `last_write_status` for `ack`, and confirm the HEEP1 readback.
+The cloud-generated frames are byte-exact. On the GR3024EMH, programs 39, 40 and 41 are bus-confirmed: writing their current values returned `ack BMSB2UC015`, `ack BMSU2BC040` and `ack BMSSRC040` on 2026-12-18. The same day, the disable frames for programs 08, 23 and 25 returned `ack PDj`, `ack PDb` and `ack PDz` while all three were already off on the LCD; their enable frames have not been sent. These switches have no readback, so Home Assistant shows the last value sent, not the inverter's setting. The other new rows have no bus ACK on this inverter yet. Before using one from automations, write its current value, check `last_write_status` for `ack`, and confirm the HEEP1 readback where there is one.
 
 ## Safety Policy
 
