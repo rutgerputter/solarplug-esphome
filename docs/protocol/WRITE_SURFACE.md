@@ -190,6 +190,10 @@ Cloud option lists: `batteryTypeSetting` 0=AGM 1=FLD 2=USE 3=LIA 4=PYL 5=TQF 6=G
 | 40 | Bat SOC turn to DC | `restoreBatteryDischargingBatteryCapacity` | `bms_soc_turn_to_dc` | `BMSU2BC<DDD>` | beta, bus-confirmed (`ack BMSU2BC040`, 2026-12-18); state from `HEEP1[12]` |
 | 41 | Bat restart SOC | `inverterStartupBatteryCapacity` | `bms_restart_soc` | `BMSSRC<DDD>` | beta, bus-confirmed (`ack BMSSRC040`, 2026-12-18); state from `HEEP1[13]` |
 
+Programs 39, 40 and 41 only accept multiples of 5%: `BMSB2UC016` and `BMSU2BC021` returned NAK, while 10, 15 and 20 were ACKed. The number entities use a 5% step and the component refuses other values before sending. Lowering 40 below the current SOC while the inverter is in Mains Mode makes it return to Battery Mode within about 20 seconds.
+
+When a write is not ACKed, the component re-reads `HEEP1` and `HEEP2`, so number and select entities that were set optimistically return to the inverter's real values.
+
 `HEEP1[11..13]` were confirmed on the GR3024EMH: changing program 41 on the LCD from 35% to 40% changed only `HEEP1[13]` (`035` -> `040`), and `015` / `040` match the owner's settings for 39 / 40. The same values are also exposed as read-only diagnostic sensors with the same names.
 
 Battery type readback: on this inverter the first `HBAT` field stays `02` while program 05 is PYL, and it stayed `02` after an ACKed `PBT04`. So it is not the program 05 setting on this firmware (another inverter in this repo reported `04` for PYL). The component now publishes that field as a raw code and no longer sets the `battery_type` select from it; the select shows the last value written.

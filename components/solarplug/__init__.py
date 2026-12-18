@@ -169,10 +169,10 @@ WRITE_NUMBERS = {
     # 24: low battery alarm voltage, 20.0-27.0 V (PSLV<XX.X>)
     "low_battery_alarm_voltage": ("low_battery_alarm_voltage", UNIT_VOLT, DEVICE_CLASS_VOLTAGE, 20.0, 27.0, 0.1),
     # 39 / 40 / 41: BMS SOC thresholds (BMSB2UC / BMSU2BC / BMSSRC <DDD>), used when program 37 (BMS) is on.
-    # The manual gives no range; the inverter rejects values it does not accept.
-    "bms_soc_turn_to_ac": ("bms_soc_turn_to_ac", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 1.0),
-    "bms_soc_turn_to_dc": ("bms_soc_turn_to_dc", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 1.0),
-    "bms_restart_soc": ("bms_restart_soc", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 1.0),
+    # The GR3024EMH only accepts multiples of 5% here (BMSB2UC016 and BMSU2BC021 return NAK).
+    "bms_soc_turn_to_ac": ("bms_soc_turn_to_ac", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 5.0),
+    "bms_soc_turn_to_dc": ("bms_soc_turn_to_dc", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 5.0),
+    "bms_restart_soc": ("bms_restart_soc", UNIT_PERCENT, DEVICE_CLASS_BATTERY, 0.0, 100.0, 5.0),
     # 11: 2 A, then 10-60 A in 10 A steps (validated in C++; step 1 so 2 and 10 are both reachable)
     "maximum_mains_charging_current": ("maximum_mains_charging_current", UNIT_AMPERE, DEVICE_CLASS_CURRENT, 2.0, 60.0, 1.0),
     # 02: 10 A up to the 3024EMH maximum of 100 A, 10 A steps

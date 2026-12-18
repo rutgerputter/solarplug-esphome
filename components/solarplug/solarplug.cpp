@@ -875,8 +875,10 @@ bool SolarPlugComponent::send_write_number(const std::string &key, float value) 
   }
   // Programs 39/40/41 and 24, with the frames the Solar of Things cloud generates for protocol MH2081759.
   if (key == "bms_soc_turn_to_ac" || key == "bms_soc_turn_to_dc" || key == "bms_restart_soc") {
-    if (value < 0.0f || value > 100.0f) {
-      ESP_LOGW(TAG, "%s out of range: %.0f", key.c_str(), value);
+    // The GR3024EMH NAKs anything that is not a multiple of 5% (e.g. BMSB2UC016, BMSU2BC021).
+    const int rounded = static_cast<int>(std::lround(value));
+    if (value < 0.0f || value > 100.0f || std::fabs(value - rounded) > 0.01f || rounded % 5 != 0) {
+      ESP_LOGW(TAG, "%s must be 0-100 in 5%% steps: %.1f", key.c_str(), value);
       return false;
     }
     const char *prefix = key == "bms_soc_turn_to_ac" ? "BMSB2UC" : (key == "bms_soc_turn_to_dc" ? "BMSU2BC" : "BMSSRC");
@@ -1246,6 +1248,13 @@ void SolarPlugComponent::finish_frame_(const char *status) {
   }
   if (!this->active_retry_allowed_ && !this->active_command_.empty()) {
     this->publish_write_status_(std::string(status) + " " + this->active_command_);
+    // Write entities publish their new state when the frame is queued. If the inverter did not
+    // accept it, read the settings back so those entities return to the inverter's real values.
+    if (!this->passive_mode_ && std::strcmp(status, "ack") != 0) {
+      ESP_LOGW(TAG, "write not accepted (%s), re-reading settings command=%s", status, this->active_command_.c_str());
+      this->send_command("HEEP1");
+      this->send_command("HEEP2");
+    }
   }
   if (!this->passive_mode_ && this->active_retry_allowed_ && std::strcmp(status, "timeout") == 0 &&
       this->active_retry_count_ == 0 && !this->active_command_.empty()) {
